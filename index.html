@@ -555,6 +555,7 @@ function weekLists(){
   var c=compute(),h='',none=[],one=[],wait=[];
   /* hiç kaydı olmayanlar; ve haftalık 2 gün sınırına sayılan (normal/mazeretli) yalnızca 1 günü olanlar */
   staff.forEach(function(s){var any=false,n=0,dd=-1;for(var i=0;i<7;i++){var l=leaves.get(s.id+'|'+dstr(week+i));if(l){any=true;if(l.type==='I'||l.type==='M'){n++;dd=i}}}if(!any)none.push(s);else if(n===1)one.push({s:s,d:dd})});
+  noneNow=none;
   for(var d=0;d<7;d++)c.res[d].wait.forEach(function(l){wait.push({d:d,l:l})});
   if(wait.length){
     h+='<div class="card"><div class="sub"><span class="ic i4">⏳</span>Onay Bekleyenler <span class="mute s">· '+wait.length+' Kişi</span></div><button class="btn pri" data-a="assign" style="margin-bottom:8px">Hepsini Boş Günlere Ata</button>';
@@ -562,7 +563,7 @@ function weekLists(){
     h+='</div>';
   }
   if(none.length){
-    h+='<div class="card"><div class="sub"><span class="ic i5">👤</span>Bu Hafta İzin Seçmeyenler <span class="mute s">· '+none.length+' Kişi</span></div><div class="chips">'+none.map(function(s){return '<span class="chip">'+esc(s.name)+'</span>'}).join('')+'</div></div>';
+    h+='<div class="card"><div class="sub"><span class="ic i5">👤</span>Bu Hafta İzin Seçmeyenler <span class="mute s">· '+none.length+' Kişi</span><button class="btn s" data-a="share-none" style="margin-left:auto">📤 Paylaş</button></div><div class="chips">'+none.map(function(s){return '<span class="chip">'+esc(s.name)+'</span>'}).join('')+'</div></div>';
   }
   if(one.length){
     h+='<div class="card"><div class="sub"><span class="ic i5">☝️</span>Bu Hafta Tek Gün Seçenler <span class="mute s">· '+one.length+' Kişi</span></div><div class="chips">'+one.map(function(o){return '<span class="chip">'+esc(o.s.name)+' · '+DAYS[o.d]+'</span>'}).join('')+'</div></div>';
@@ -844,16 +845,39 @@ function pdfHtml(c){
   h+='<div style="margin-top:10px;font-size:11px;color:#5b6675"><span style="color:#1a8f4c;font-weight:700">✓</span> Normal izin &nbsp;·&nbsp; <span style="color:#4b5fc4;font-weight:700">✓</span> Yıllık izin / Rapor (hücrede yazar)</div>';
   return h+'</div>';
 }
-var pdfFile=null;
-function showShare(f){
+var pdfFile=null,noneNow=[];
+/* "Bu Hafta İzin Seçmeyenler" listesini resim yapıp paylaşır (WhatsApp grubuna atmak için) */
+function noneImage(list){
+  var W=1080,P=64,LH=62,cols=list.length>12?2:1,rows=Math.ceil(list.length/cols),H=P+150+rows*LH+P+70;
+  var c=document.createElement('canvas');c.width=W;c.height=H;var x=c.getContext('2d'),F='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';
+  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
+  x.fillStyle='#2f5bea';x.fillRect(0,0,W,14);
+  x.fillStyle='#111827';x.font='700 54px '+F;x.textBaseline='top';x.fillText('Bu Hafta İzin Seçmeyenler',P,P);
+  x.fillStyle='#5b6675';x.font='400 34px '+F;x.fillText(dLabelF(week)+' – '+dLabelF(week+6)+' · '+list.length+' kişi',P,P+72);
+  var cw=(W-2*P)/cols;
+  list.forEach(function(s,i){var col=Math.floor(i/rows),row=i%rows,tx=P+col*cw,ty=P+150+row*LH;
+    x.fillStyle='#2f5bea';x.font='700 36px '+F;x.fillText((i+1)+'.',tx,ty);
+    x.fillStyle='#111827';x.font='500 38px '+F;var nm=s.name;while(x.measureText(nm).width>cw-90&&nm.length>3)nm=nm.slice(0,-2)+'…';x.fillText(nm,tx+70,ty)});
+  x.fillStyle='#5b6675';x.font='400 30px '+F;x.fillText('Lütfen programdan bu haftanın izin günlerinizi seçin.',P,H-P-30);
+  return c}
+async function shareNone(){
+  var list=noneNow.slice();if(!list.length){toast('Herkes izin seçmiş');return}
+  var c=noneImage(list),blob=await new Promise(function(r){c.toBlob(r,'image/png')});
+  var f=new File([blob],'izin-secmeyenler-'+dstr(week)+'.png',{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){
+    try{await navigator.share({files:[f]});return}
+    catch(e){if(e&&e.name==='AbortError')return;showShare(f,'Resim');return}
+  }
+  saveFile(f,'Resim')}
+function showShare(f,kind){kind=kind||'PDF';
   var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;display:flex;align-items:center;justify-content:center;padding:20px';
-  o.innerHTML='<div class="card" style="max-width:340px;width:100%;text-align:center"><b>PDF hazır</b><div class="mute s" style="margin:6px 0 12px">Paylaşmak için dokunun, açılan pencerede WhatsApp\'ı seçin.</div><button class="btn pri big" id="shbtn">WhatsApp\'ta paylaş</button><div style="height:8px"></div><button class="btn" id="shdl">Telefona indir</button><div style="height:8px"></div><button class="btn" id="shx">Kapat</button></div>';
+  o.innerHTML='<div class="card" style="max-width:340px;width:100%;text-align:center"><b>'+kind+' hazır</b><div class="mute s" style="margin:6px 0 12px">Paylaşmak için dokunun, açılan pencerede WhatsApp\'ı seçin.</div><button class="btn pri big" id="shbtn">WhatsApp\'ta paylaş</button><div style="height:8px"></div><button class="btn" id="shdl">Telefona indir</button><div style="height:8px"></div><button class="btn" id="shx">Kapat</button></div>';
   document.body.appendChild(o);
-  $('shbtn').onclick=function(){navigator.share({files:[f],title:'Personel izin çizelgesi'}).then(function(){o.remove()}).catch(function(e){if(!e||e.name!=='AbortError')saveFile(f)})};
-  $('shdl').onclick=function(){saveFile(f);o.remove()};
+  $('shbtn').onclick=function(){navigator.share(kind==='PDF'?{files:[f],title:'Personel izin çizelgesi'}:{files:[f]}).then(function(){o.remove()}).catch(function(e){if(!e||e.name!=='AbortError')saveFile(f,kind)})};
+  $('shdl').onclick=function(){saveFile(f,kind);o.remove()};
   $('shx').onclick=function(){o.remove()};
 }
-function saveFile(f){var u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000);toast('PDF indirildi')}
+function saveFile(f,kind){var u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000);toast((kind||'PDF')+' indirildi')}
 async function exportPdf(){
   toast('PDF hazırlanıyor…');
   try{
@@ -1064,6 +1088,7 @@ async function act(a,d,el){
       if(r&&r.ok){admin.pin=np.trim();saveAdm();toast('Yönetici PIN değiştirildi')}
       break}
     case 'export-pdf':await exportPdf();break;
+    case 'share-none':await shareNone();break;
     case 'export-csv':await exportData('csv');break;
     case 'export-json':await exportData('json');break;
   }
@@ -1098,7 +1123,7 @@ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();def
    Her güncellemede SURUM ve version.json içindeki "v" birlikte artırılır.
    Etikete dokununca önbellek temizlenir ve sayfa en güncel hâliyle yeniden yüklenir.
    Sunucudaki sürüm farklıysa etiket "Yeni sürüm" olarak renklenir. */
-var SURUM='2.4',surumT=0;
+var SURUM='2.5',surumT=0;
 function surumBas(yeni){var b=$('ver');if(!b)return;b.textContent='v'+SURUM+(yeni?' · Yeni sürüm':'');b.classList.toggle('yeni',!!yeni)}
 async function surumKontrol(){
   if(Date.now()-surumT<300000)return;surumT=Date.now();
