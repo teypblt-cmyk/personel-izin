@@ -470,6 +470,18 @@ var TOPNAMES=['Nilgün Gül'];
 function isTop(st){return TOPNAMES.indexOf(st.name)>=0}
 var MAXW=2,WEEKCAP=32,DEFQ=[4,4,5,5,4,5,5]; /* 32 = Nilgün hariç 16 kişi x 2 gün; varsayılan günlük kontenjan toplamı da 32 */
 function weekQuotaSum(ws,ovDay,ovQ){var t=0;for(var i=0;i<7;i++){var ds=dstr(ws+i),rl=rules.get(ds)||{},q=(rl.quota!=null)?rl.quota:DEFQ[i];if(ds===ovDay)q=ovQ;t+=q}return t}
+/* haftalık toplam izin sınırı: yönetici ayarladıysa o (normal + mazeretli sayılır), yoksa normal izin 32 */
+function weekCapSet(){var r=rules.get(dstr(week));return r&&r.week_cap!=null?+r.week_cap:null}
+function weekIM(){var n=0;for(var i=0;i<7;i++){var ds=dstr(week+i);leaves.forEach(function(l){if(l.day===ds&&(l.type==='I'||l.type==='M')&&staffById[l.staff_id]&&!staffById[l.staff_id].exempt)n++})}return n}
+function weekFull(){var c=weekCapSet();return c!=null?weekIM()>=c:weekNormals()>=WEEKCAP}
+function weekCapCard(){
+  var c=weekCapSet(),n=weekIM(),v=c!=null?c:n;
+  return '<div class="card"><div class="sub"><span class="ic i2">🧮</span>Haftalık Toplam İzin</div>'
+    +'<div class="row" style="justify-content:center;gap:18px"><button class="btn big" style="width:64px" data-a="wcap" data-v="-1" aria-label="Azalt">−</button>'
+    +'<b style="font-size:34px;min-width:64px;text-align:center">'+v+'</b>'
+    +'<button class="btn big" style="width:64px" data-a="wcap" data-v="1" aria-label="Artır">＋</button></div>'
+    +'<div class="mute s" style="text-align:center;margin-top:8px">Çizelgede '+n+' izin (normal + mazeretli) · '
+    +(c!=null?(n>=c?'<b>Sınır doldu</b>':(c-n)+' yer boş')+' · <a href="#" data-a="wcap" data-v="0">Varsayılana dön</a>':'Henüz ayarlanmadı, varsayılan kural geçerli')+'</div></div>'}
 function weekNormals(){var n=0;for(var i=0;i<7;i++){var ds=dstr(week+i);leaves.forEach(function(l){if(l.day===ds&&l.type==='I'&&staffById[l.staff_id]&&!staffById[l.staff_id].exempt)n++})}return n}
 function myWeekCount(){var n=0;for(var i=0;i<7;i++){var l=leaves.get(me.id+'|'+dstr(week+i));if(l&&(l.type==='I'||l.type==='M'))n++}return n}
 function meAdm(){return !!(me&&admin&&admin.viaStaff&&String(admin.pin).split(':')[0]===String(me.id))}
@@ -484,7 +496,7 @@ function dayCard(i,pct,r){
     else if(r.locked&&!meAdm()&&!(staffById[me.id]&&staffById[me.id].exempt))h+='';
     else if(own)h+='<button class="btn out big" data-a="toggle" data-day="'+r.ds+'" data-on="0">Vazgeç</button>';
     else if(!meAdm()&&myWeekCount()>=MAXW)h+='<div class="note">Bu hafta en fazla '+MAXW+' gün izin seçebilirsiniz. Başka bir gün için önce birinden vazgeçin.</div>';
-    else if(!meAdm()&&weekNormals()>=WEEKCAP)h+='<div class="note">Bu haftanın '+WEEKCAP+' izin hakkı doldu.</div>';
+    else if(!meAdm()&&weekFull())h+='<div class="note">Bu haftanın '+(weekCapSet()!=null?weekCapSet():WEEKCAP)+' izin hakkı doldu.</div>';
     else h+='<button class="btn pri big" data-a="toggle" data-day="'+r.ds+'" data-on="1">İzin seç (önceliğiniz '+pct[me.id][i]+')</button>';
   }else if(!past)h+='<div class="note">İzin seçmek için yukarıdan adınızla giriş yapın</div>';
   if(!r.fixed.length&&!r.ok.length&&!r.wait.length)h+='<div class="empty">Henüz kimse seçmedi</div>';
@@ -574,7 +586,7 @@ function wkBtn(){var all=true;for(var i=0;i<7;i++){var r=rules.get(dstr(week+i))
   return all?'<button class="btn s wklk on" data-a="lockweek" data-v="0" aria-pressed="true">🔒 Kilitli</button>':'<button class="btn s wklk" data-a="lockweek" data-v="1" aria-pressed="false">🔓 Açık</button>'}
 function adminTab(){
   var st={};statusList.forEach(function(x){st[x.id]=x});
-  var h=weekHead()+'<div class="card"><div class="sub"><span class="ic i1">🔒</span>Hafta Kilidi</div><div class="row"><span class="mute s">'+dLabel(week)+' – '+dLabel(week+6)+'</span><div class="sp"></div>'+wkBtn()+'</div></div>';
+  var h=weekHead()+'<div class="card"><div class="sub"><span class="ic i1">🔒</span>Hafta Kilidi</div><div class="row"><span class="mute s">'+dLabel(week)+' – '+dLabel(week+6)+'</span><div class="sp"></div>'+wkBtn()+'</div></div>'+weekCapCard();
   h+=msgAdmin();
   h+='<details class="card acc" id="stfbox"'+(staffOpen?' open':'')+'><summary><span class="ic i3">👥</span><b>Personel, PIN Ve Yetki</b><span class="mute s"> · '+staff.length+' Kişi'+(pushIds?' · 🔔 '+staff.filter(function(s){return pushIds.has(s.id)&&!isTop(s)}).length+' bildirim açık':'')+'</span></summary>'+staff.map(function(s){
     var x=st[s.id],badge=x?((x.must_change?'⏳ Geçici PIN (henüz kendi PIN\'ini belirlemedi)':'✓ Kendi PIN\'ini belirledi')+(x.is_admin?' · ⭐ Yönetici':'')+(pushIds&&!isTop(s)?(pushIds.has(s.id)?' · 🔔 Bildirim açık':' · 🔕 Bildirim kapalı'):'')):'Durum yükleniyor…';
@@ -721,12 +733,12 @@ async function loadAll(){
     var r=await Promise.all([
       loadStaff(),
       fetchAll('leaves','staff_id,day,type,created_at',['day','staff_id']),
-      sb.from('day_rules').select('day,quota,locked'),
+      sb.from('day_rules').select('day,quota,locked,week_cap'),
       sb.from('log').select('id,at,who,action,day,detail').order('id',{ascending:false}).limit(40)]);
     if(r[2].error)throw r[2].error;if(r[3].error)throw r[3].error;
     leaves=new Map();r[1].forEach(function(l){leaves.set(l.staff_id+'|'+l.day,l)});
     rules=new Map();r[2].data.forEach(function(x){rules.set(x.day,x)});
-    var sg2=r[1].map(function(l){return l.staff_id+l.day+l.type+l.created_at}).join()+'#'+r[2].data.map(function(x){return x.day+x.quota+x.locked}).join();if(sg2!==lvSig){lvSig=sg2;dataVer++}
+    var sg2=r[1].map(function(l){return l.staff_id+l.day+l.type+l.created_at}).join()+'#'+r[2].data.map(function(x){return x.day+x.quota+x.locked+x.week_cap}).join();if(sg2!==lvSig){lvSig=sg2;dataVer++}
     logs=r[3].data;ready=true;setErr('');
     if(me&&!staffById[me.id]){me=null}
     if(!me&&admin&&admin.viaStaff)admin=null;
@@ -904,7 +916,7 @@ async function exportData(kind){
   var r=await Promise.all([
     sb.from('staff').select('id,name,active,sort,exempt').order('sort'),
     fetchAll('leaves','staff_id,day,type,created_at',['day','staff_id']),
-    sb.from('day_rules').select('day,quota,locked'),
+    sb.from('day_rules').select('day,quota,locked,week_cap'),
     sb.from('log').select('at,who,action,day,detail').order('id',{ascending:true}).limit(1000)]);
   if(r[0].error||r[2].error||r[3].error)throw (r[0].error||r[2].error||r[3].error);
   var names={};r[0].data.forEach(function(s){names[s.id]=s.name});
@@ -987,6 +999,11 @@ async function act(a,d,el){
       var lv=d.v==='1';
       r=await rpc('admin_set_lock',{p_pin:admin.pin,p_days:[d.day],p_locked:lv});
       if(r&&r.ok)setRule(d.day,{locked:lv});
+      break}
+    case 'wcap':{
+      var cv=weekCapSet(),nv=d.v==='0'?null:Math.max(0,(cv!=null?cv:weekIM())+(+d.v)),wk0=dstr(week);
+      r=await rpc('admin_set_week_cap',{p_pin:admin.pin,p_week:wk0,p_cap:nv});
+      if(r&&r.ok){setRule(wk0,{week_cap:nv});if(nv==null)toast('Varsayılan kurala dönüldü')}
       break}
     case 'lockweek':{
       var lw=d.v==='1',days=[];for(var i=0;i<7;i++)days.push(dstr(week+i));
@@ -1123,7 +1140,7 @@ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();def
    Her güncellemede SURUM ve version.json içindeki "v" birlikte artırılır.
    Etikete dokununca önbellek temizlenir ve sayfa en güncel hâliyle yeniden yüklenir.
    Sunucudaki sürüm farklıysa etiket "Yeni sürüm" olarak renklenir. */
-var SURUM='2.5',surumT=0;
+var SURUM='2.6',surumT=0;
 function surumBas(yeni){var b=$('ver');if(!b)return;b.textContent='v'+SURUM+(yeni?' · Yeni sürüm':'');b.classList.toggle('yeni',!!yeni)}
 async function surumKontrol(){
   if(Date.now()-surumT<300000)return;surumT=Date.now();
