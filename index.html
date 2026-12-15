@@ -480,9 +480,7 @@ function weekCapCard(){
     +'<div class="row" style="justify-content:center;gap:14px"><button class="btn s" style="width:40px;padding:4px 0" data-a="wcap" data-v="-1" aria-label="Azalt">−</button>'
     +'<b style="font-size:26px;min-width:48px;text-align:center">'+v+'</b>'
     +'<button class="btn s" style="width:40px;padding:4px 0" data-a="wcap" data-v="1" aria-label="Artır">＋</button></div>'
-    +'<div class="mute s" style="text-align:center;margin-top:8px">Çizelgede '+n+' izin (normal + mazeretli) · '
-    +(c!=null?(n>=c?'<b>Sınır doldu</b>':(c-n)+' yer boş')+' · <a href="#" data-a="wcap" data-v="0">Varsayılana dön</a>':'Henüz ayarlanmadı, varsayılan kural geçerli')+'</div>'
-    +(function(){var qs=weekQuotaSum(week);return c!=null&&qs<c?'<div class="note" style="margin-top:8px">Günlük kontenjanların toplamı '+qs+'. '+c+' kişinin onay alması için günlerden kontenjanı '+(c-qs)+' artırın.</div>':''})()+'</div>'}
+    +'</div>'}
 function weekNormals(){var n=0;for(var i=0;i<7;i++){var ds=dstr(week+i);leaves.forEach(function(l){if(l.day===ds&&l.type==='I'&&staffById[l.staff_id]&&!staffById[l.staff_id].exempt)n++})}return n}
 function myWeekCount(){var n=0;for(var i=0;i<7;i++){var l=leaves.get(me.id+'|'+dstr(week+i));if(l&&(l.type==='I'||l.type==='M'))n++}return n}
 function meAdm(){return !!(me&&admin&&admin.viaStaff&&String(admin.pin).split(':')[0]===String(me.id))}
@@ -1142,7 +1140,7 @@ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();def
    Her güncellemede SURUM ve version.json içindeki "v" birlikte artırılır.
    Etikete dokununca önbellek temizlenir ve sayfa en güncel hâliyle yeniden yüklenir.
    Sunucudaki sürüm farklıysa etiket "Yeni sürüm" olarak renklenir. */
-var SURUM='2.7',surumT=0;
+var SURUM='2.8',surumT=0;
 function surumBas(yeni){var b=$('ver');if(!b)return;b.textContent='v'+SURUM+(yeni?' · Yeni sürüm':'');b.classList.toggle('yeni',!!yeni)}
 async function surumKontrol(){
   if(Date.now()-surumT<300000)return;surumT=Date.now();
