@@ -495,6 +495,7 @@ function dayCard(i,pct,r){
     else if(r.locked&&!meAdm()&&!(staffById[me.id]&&staffById[me.id].exempt))h+='';
     else if(own)h+='<button class="btn out big" data-a="toggle" data-day="'+r.ds+'" data-on="0">Vazgeç</button>';
     else if(!meAdm()&&myWeekCount()>=MAXW)h+='<div class="note">Bu hafta en fazla '+MAXW+' gün izin seçebilirsiniz. Başka bir gün için önce birinden vazgeçin.</div>';
+    else if(!meAdm()&&r.quota!=null&&+r.quota===0&&!(staffById[me.id]&&staffById[me.id].exempt))h+='<div class="note">Bu günün izin kontenjanı yok</div>';
     else if(!meAdm()&&weekFull())h+='<div class="note">Bu haftanın '+(weekCapSet()!=null?weekCapSet():WEEKCAP)+' izin hakkı doldu.</div>';
     else h+='<button class="btn pri big" data-a="toggle" data-day="'+r.ds+'" data-on="1">İzin seç (önceliğiniz '+pct[me.id][i]+')</button>';
   }else if(!past)h+='<div class="note">İzin seçmek için yukarıdan adınızla giriş yapın</div>';
@@ -1140,7 +1141,7 @@ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();def
    Her güncellemede SURUM ve version.json içindeki "v" birlikte artırılır.
    Etikete dokununca önbellek temizlenir ve sayfa en güncel hâliyle yeniden yüklenir.
    Sunucudaki sürüm farklıysa etiket "Yeni sürüm" olarak renklenir. */
-var SURUM='2.8',surumT=0;
+var SURUM='2.9',surumT=0;
 function surumBas(yeni){var b=$('ver');if(!b)return;b.textContent='v'+SURUM+(yeni?' · Yeni sürüm':'');b.classList.toggle('yeni',!!yeni)}
 async function surumKontrol(){
   if(Date.now()-surumT<300000)return;surumT=Date.now();
