@@ -1,6 +1,6 @@
 // Önce ağ, olmazsa önbellek. Sadece bu sitenin kendi dosyalarını yakalar;
 // Supabase ve CDN istekleri doğrudan gider (veri hiçbir zaman eski gösterilmez).
-const V = 'izin-v4';
+const V = 'izin-v5';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'giris-ikon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -14,7 +14,9 @@ self.addEventListener('fetch', e => {
   if (new URL(r.url).origin !== location.origin) return;
   if (/\.(mp4|webm)$/i.test(new URL(r.url).pathname)) return; // video: tarayıcı kendisi yönetsin (range istekleri)
   e.respondWith(
-    fetch(r).then(res => { const cp = res.clone(); caches.open(V).then(c => c.put(r, cp)); return res; })
+    // Tarayıcının kendi önbelleği (GitHub 10 dk tutar) atlanır: her açılışta sunucuya sorulur, değişmediyse kısa "aynı" cevabı gelir.
+    fetch(r.mode === 'navigate' ? new Request(r.url, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(r, { cache: 'no-cache' }))
+      .then(res => { const cp = res.clone(); if (res.ok) caches.open(V).then(c => c.put(r, cp)); return res; })
       .catch(() => caches.match(r).then(m => m || caches.match('index.html')))
   );
 });

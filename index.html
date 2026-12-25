@@ -1141,11 +1141,18 @@ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();def
    Her güncellemede SURUM ve version.json içindeki "v" birlikte artırılır.
    Etikete dokununca önbellek temizlenir ve sayfa en güncel hâliyle yeniden yüklenir.
    Sunucudaki sürüm farklıysa etiket "Yeni sürüm" olarak renklenir. */
-var SURUM='2.9',surumT=0;
+var SURUM='3.0',surumT=0;
 function surumBas(yeni){var b=$('ver');if(!b)return;b.textContent='v'+SURUM+(yeni?' · Yeni sürüm':'');b.classList.toggle('yeni',!!yeni)}
+/* Uygulama açılınca ya da telefona geri dönülünce yeni sürüm varsa kendiliğinden yüklenir.
+   Yazı yazılırken yüklenmez; aynı sürüm için yalnızca bir kez denenir (yayın yarım kaldıysa döngüye girmez, etiket yine renklenir). */
+function surumOtoUygun(v){
+  var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&String(a.value||'').length)return false;
+  try{if(sessionStorage.getItem('surum_oto')===String(v))return false;sessionStorage.setItem('surum_oto',String(v))}catch(e){return false}
+  return true}
 async function surumKontrol(){
-  if(Date.now()-surumT<300000)return;surumT=Date.now();
-  try{var r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});var j=await r.json();surumBas(j&&j.v&&String(j.v)!==SURUM)}catch(e){}}
+  if(Date.now()-surumT<30000)return;surumT=Date.now();
+  try{var r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});var j=await r.json();var yeni=!!(j&&j.v&&String(j.v)!==SURUM);surumBas(yeni);
+    if(yeni&&surumOtoUygun(j.v))surumYenile()}catch(e){}}
 async function surumYenile(){
   var b=$('ver');if(b)b.textContent='Yükleniyor…';
   try{if('serviceWorker' in navigator){var reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update()}}catch(e){}
