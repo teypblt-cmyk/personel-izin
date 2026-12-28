@@ -468,14 +468,17 @@ function row(l,st,i,pct){
 var OWNER_ID=11;
 var TOPNAMES=['Nilgün Gül'];
 function isTop(st){return TOPNAMES.indexOf(st.name)>=0}
-var MAXW=2,WEEKCAP=32,DEFQ=[4,4,5,5,4,5,5]; /* 32 = Nilgün hariç 16 kişi x 2 gün; varsayılan günlük kontenjan toplamı da 32 */
+var MAXW=2,WEEKCAP=32,DEFQ=[4,4,5,5,4,5,5]; /* haftalık sınır artık weekCap(): ayarlanmadıysa Nilgün hariç kişi sayısı x 2 */
 function weekQuotaSum(ws,ovDay,ovQ){var t=0;for(var i=0;i<7;i++){var ds=dstr(ws+i),rl=rules.get(ds)||{},q=(rl.quota!=null)?rl.quota:DEFQ[i];if(ds===ovDay)q=ovQ;t+=q}return t}
 /* haftalık toplam izin sınırı: yönetici ayarladıysa o (normal + mazeretli sayılır), yoksa normal izin 32 */
+/* ayarlanmamış haftada varsayılan: Nilgün (kontenjan dışı) hariç kişi sayısı x 2 */
+function weekCapDef(){return 2*staff.filter(function(s){return !s.exempt&&!isTop(s)}).length}
+function weekCap(){var c=weekCapSet();return c!=null?c:weekCapDef()}
 function weekCapSet(){var r=rules.get(dstr(week));return r&&r.week_cap!=null?+r.week_cap:null}
 function weekIM(){var n=0;for(var i=0;i<7;i++){var ds=dstr(week+i);leaves.forEach(function(l){if(l.day===ds&&(l.type==='I'||l.type==='M')&&staffById[l.staff_id]&&!staffById[l.staff_id].exempt)n++})}return n}
-function weekFull(){var c=weekCapSet();return c!=null?weekIM()>=c:weekNormals()>=WEEKCAP}
+function weekFull(){return weekIM()>=weekCap()}
 function weekCapCard(){
-  var c=weekCapSet(),n=weekIM(),v=c!=null?c:n;
+  var v=weekCap();
   return '<div class="card"><div class="sub"><span class="ic i2">🧮</span>Haftalık Toplam İzin</div>'
     +'<div class="row" style="justify-content:center;gap:14px"><button class="btn s" style="width:40px;padding:4px 0" data-a="wcap" data-v="-1" aria-label="Azalt">−</button>'
     +'<b style="font-size:26px;min-width:48px;text-align:center">'+v+'</b>'
@@ -496,7 +499,7 @@ function dayCard(i,pct,r){
     else if(own)h+='<button class="btn out big" data-a="toggle" data-day="'+r.ds+'" data-on="0">Vazgeç</button>';
     else if(!meAdm()&&myWeekCount()>=MAXW)h+='<div class="note">Bu hafta en fazla '+MAXW+' gün izin seçebilirsiniz. Başka bir gün için önce birinden vazgeçin.</div>';
     else if(!meAdm()&&r.quota!=null&&+r.quota===0&&!(staffById[me.id]&&staffById[me.id].exempt))h+='<div class="note">Bu günün izin kontenjanı yok</div>';
-    else if(!meAdm()&&weekFull())h+='<div class="note">Bu haftanın '+(weekCapSet()!=null?weekCapSet():WEEKCAP)+' izin hakkı doldu.</div>';
+    else if(!meAdm()&&weekFull())h+='<div class="note">Bu haftanın '+weekCap()+' izin hakkı doldu.</div>';
     else h+='<button class="btn pri big" data-a="toggle" data-day="'+r.ds+'" data-on="1">İzin seç (önceliğiniz '+pct[me.id][i]+')</button>';
   }else if(!past)h+='<div class="note">İzin seçmek için yukarıdan adınızla giriş yapın</div>';
   if(!r.fixed.length&&!r.ok.length&&!r.wait.length)h+='<div class="empty">Henüz kimse seçmedi</div>';
@@ -990,7 +993,7 @@ async function act(a,d,el){
       if(a==='quota'){
         var base=(cur!=null)?cur:DEFQ[wdOf(dnum(d.day))];
         nq=Math.max(0,base+(+d.d));
-        var wmq=weekMon(dnum(d.day)),qr=rules.get(dstr(wmq)),qlim=qr&&qr.week_cap!=null?+qr.week_cap:WEEKCAP;
+        var wmq=weekMon(dnum(d.day)),qr=rules.get(dstr(wmq)),qlim=qr&&qr.week_cap!=null?+qr.week_cap:weekCapDef();
         if(weekQuotaSum(wmq,d.day,nq)>qlim){toast('Haftalık toplam kontenjan en fazla '+qlim+' olabilir',1);break}
       }
       r=await rpc('admin_set_quota',{p_pin:admin.pin,p_day:d.day,p_quota:nq});
@@ -1002,7 +1005,7 @@ async function act(a,d,el){
       if(r&&r.ok)setRule(d.day,{locked:lv});
       break}
     case 'wcap':{
-      var cv=weekCapSet(),nv=d.v==='0'?null:Math.max(0,(cv!=null?cv:weekIM())+(+d.v)),wk0=dstr(week);
+      var nv=d.v==='0'?null:Math.max(0,weekCap()+(+d.v)),wk0=dstr(week);
       r=await rpc('admin_set_week_cap',{p_pin:admin.pin,p_week:wk0,p_cap:nv});
       if(r&&r.ok){setRule(wk0,{week_cap:nv});if(nv==null)toast('Varsayılan kurala dönüldü')}
       break}
@@ -1141,7 +1144,7 @@ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();def
    Her güncellemede SURUM ve version.json içindeki "v" birlikte artırılır.
    Etikete dokununca önbellek temizlenir ve sayfa en güncel hâliyle yeniden yüklenir.
    Sunucudaki sürüm farklıysa etiket "Yeni sürüm" olarak renklenir. */
-var SURUM='3.0',surumT=0;
+var SURUM='3.1',surumT=0;
 function surumBas(yeni){var b=$('ver');if(!b)return;b.textContent='v'+SURUM+(yeni?' · Yeni sürüm':'');b.classList.toggle('yeni',!!yeni)}
 /* Uygulama açılınca ya da telefona geri dönülünce yeni sürüm varsa kendiliğinden yüklenir.
    Yazı yazılırken yüklenmez; aynı sürüm için yalnızca bir kez denenir (yayın yarım kaldıysa döngüye girmez, etiket yine renklenir). */
